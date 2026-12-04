@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>RPG Santri: Misi Teladan</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: #1a202c; /* Tailwind gray-900 */
+            margin: 0;
+            overflow: hidden; /* Prevent scrolling on mobile */
+            touch-action: none; /* Crucial for D-Pad touch controls */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            aspect-ratio: 4/3;
+            background-color: #fce7f3; /* Pinkish/warm background for library */
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            overflow: hidden;
+            border-radius: 8px;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            image-rendering: pixelated;
+        }
+
+        /* UI Overlays */
+        .ui-layer {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            pointer-events: none; /* Let clicks pass through to buttons inside */
+        }
+
+        #objective-box {
+            position: absolute;
+            top: 10px; left: 10px; right: 10px;
+            background: rgba(255, 255, 255, 0.9);
+            border-left: 4px solid #6366f1;
+            padding: 10px 15px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            color: #374151;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            pointer-events: auto;
+        }
+
+        /* D-Pad & Controls for Mobile */
+        #mobile-controls {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            right: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            pointer-events: auto;
+        }
+
+        .d-pad {
+            display: grid;
+            grid-template-columns: repeat(3, 50px);
+            grid-template-rows: repeat(3, 50px);
+            gap: 5px;
+        }
+
+        .ctrl-btn {
+            background: rgba(255, 255, 255, 0.5);
+            border: 2px solid rgba(255, 255, 255, 0.8);
+            border-radius: 12px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 24px;
+            user-select: none;
+            backdrop-filter: blur(4px);
+        }
+        .ctrl-btn:active {
+            background: rgba(255, 255, 255, 0.8);
+            transform: scale(0.95);
+        }
+        
+        #btn-up { grid-column: 2; grid-row: 1; }
+        #btn-left { grid-column: 1; grid-row: 2; }
+        #btn-right { grid-column: 3; grid-row: 2; }
+        #btn-down { grid-column: 2; grid-row: 3; }
+
+        #action-btn {
+            width: 70px;
+            height: 70px;
+            border-radius: 35px;
+            background: rgba(99, 102, 241, 0.7);
+            border: 2px solid rgba(255,255,255,0.8);
+            color: white;
+            font-weight: bold;
+            font-size: 14px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+        #action-btn:active {
+            background: rgba(79, 70, 229, 0.9);
+            transform: scale(0.95);
+        }
+
+        /* Hide mobile controls on larger screens */
+        @media (min-width: 768px) {
+            #mobile-controls { display: none; }
+            #objective-box { max-width: 300px; }
+        }
+
+        /* Dialog Box (Visual Novel Style) */
+        #dialog-overlay {
+            position: absolute;
+            bottom: 0; left: 0; right: 0;
+            background: linear-gradient(to top, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.7) 100%);
+            color: white;
+            padding: 20px;
+            border-top: 4px solid #818cf8;
+            display: flex;
+            flex-direction: column;
+            pointer-events: auto;
+            transition: transform 0.3s ease-out;
+            transform: translateY(100%);
+        }
+        #dialog-overlay.active {
+            transform: translateY(0);
+        }
+
+        #dialog-speaker {
+            font-weight: 700;
+            color: #a5b4fc;
+            margin-bottom: 5px;
+            font-size: 1.1rem;
+        }
+
+        #dialog-text {
+            font-size: 1rem;
+            line-height: 1.5;
+            margin-bottom: 15px;
+            white-space: pre-wrap;
+        }
+
+        #dialog-next-btn {
+            align-self: flex-end;
+            background: #4f46e5;
+            padding: 8px 20px;
+            border-radius: 20px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        /* Quiz Overlay */
+        #quiz-overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.8);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            pointer-events: auto;
+            padding: 20px;
+        }
+        #quiz-overlay.active { display: flex; }
+
+        .quiz-card {
+            background: white;
+            padding: 24px;
+            border-radius: 16px;
+            width: 100%;
+            max-width: 400px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas" width="800" height="600"></canvas>
+    
+    <div class="ui-layer">
+        <div id="objective-box">🎯 Misi: Bicara dengan Ustadz!</div>
+        
+        <div id="mobile-controls">
+            <div class="d-pad">
+                <div class="ctrl-btn" id="btn-up">⬆️</div>
+                <div class="ctrl-btn" id="btn-left">⬅️</div>
+                <div class="ctrl-btn" id="btn-right">➡️</div>
+                <div class="ctrl-btn" id="btn-down">⬇️</div>
+            </div>
+            <div id="action-btn">ACTION</div>
+        </div>
+    </div>
+
+    <!-- Dialog Box -->
+    <div id="dialog-overlay">
+        <div id="dialog-speaker">Ustadz</div>
+        <div id="dialog-text">Assalamu'alaikum! Selamat datang di perpustakaan.</div>
+        <button id="dialog-next-btn" onclick="nextDialog()">Lanjut ⏭️</button>
+    </div>
+
+    <!-- Quiz Box -->
+    <div id="quiz-overlay">
+        <div class="quiz-card text-gray-800">
+            <h2 class="text-2xl font-bold mb-4 text-indigo-600">📝 Ujian Ustadz</h2>
+            <p id="quiz-question" class="mb-6 font-medium text-lg">Pertanyaan?</p>
+            <div class="space-y-3" id="quiz-options">
+                <!-- Buttons injected by JS -->
+            </div>
+            <p id="quiz-feedback" class="mt-4 text-red-500 font-bold hidden">Salah, coba lagi!</p>
+        </div>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    // UI Elements
+    const objectiveBox = document.getElementById('objective-box');
+    const dialogOverlay = document.getElementById('dialog-overlay');
+    const dialogSpeaker = document.getElementById('dialog-speaker');
+    const dialogText = document.getElementById('dialog-text');
+    const quizOverlay = document.getElementById('quiz-overlay');
+
+    // Game Variables
+    const TILE_SIZE = 40;
+    let isPaused = false; // Pauses player movement during dialog/quiz
+    
+    // Game Progression States
+    let gameState = 0; 
+    // 0: Need to talk to Ustadz
+    // 1: Need to find Kitab Fatimah
+    // 2: Need to report to Ustadz
+    // 3: Need to find Kitab Uwais
+    // 4: Need to take final quiz
+    // 5: Game Completed
+
+    // Input state
+    const keys = { w: false, a: false, s: false, d: false, ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false, " ": false, Enter: false };
+
+    // Player Object
+    const player = {
+        x: 400, y: 500, width: 40, height: 40, speed: 4, emoji: '🧑‍🎓',
+        draw() {
+            ctx.font = "40px Arial";
+            ctx.textBaseline = "top";
+            ctx.fillText(this.emoji, this.x, this.y);
+        },
+        update() {
+            if (isPaused) return;
+            
+            let dx = 0; let dy = 0;
+            if (keys.w || keys.ArrowUp) dy = -this.speed;
+            if (keys.s || keys.ArrowDown) dy = this.speed;
+            if (keys.a || keys.ArrowLeft) dx = -this.speed;
+            if (keys.d || keys.ArrowRight) dx = this.speed;
+
+            // Normalize diagonal speed
+            if (dx !== 0 && dy !== 0) {
+                dx *= 0.707;
+                dy *= 0.707;
+            }
+
+            // Move and Check Collisions
+            if (!checkCollision(this.x + dx, this.y, this.width, this.height)) {
+                this.x += dx;
+            }
+            if (!checkCollision(this.x, this.y + dy, this.width, this.height)) {
+                this.y += dy;
+            }
+
+            // Screen boundaries
+            this.x = Math.max(0, Math.min(canvas.width - this.width, this.x));
+            this.y = Math.max(0, Math.min(canvas.height - this.height, this.y));
+        }
+    };
+
+    // Environment / Map Objects
+    const objects = [
+        // Walls/Boundaries (Decorative bookshelves)
+        { x: 0, y: 0, w: 800, h: 40, type: 'wall', emoji: '📚', renderStr: '📚📚📚📚📚📚📚📚📚📚📚📚📚📚📚📚📚📚📚📚' },
+        { x: 0, y: 40, w: 40, h: 560, type: 'wall', emoji: '📚', isVertical: true },
+        { x: 760, y: 40, w: 40, h: 560, type: 'wall', emoji: '📚', isVertical: true },
+        
+        // Desks
+        { x: 150, y: 200, w: 120, h: 40, type: 'desk', emoji: '🪑' },
+        { x: 550, y: 200, w: 120, h: 40, type: 'desk', emoji: '🪑' },
+        
+        // NPC
+        { x: 380, y: 250, w: 40, h: 40, type: 'npc', emoji: '👳‍♂️', name: 'Ustadz' },
+        
+        // Quest Items (Hidden initially or just represented differently)
+        { x: 80, y: 80, w: 40, h: 40, type: 'kitab_fatimah', emoji: '📕', name: 'Kitab Fatimah' },
+        { x: 680, y: 480, w: 40, h: 40, type: 'kitab_uwais', emoji: '📘', name: 'Kitab Uwais' }
+    ];
+
+    // Dialog Data
+    let currentDialogPages = [];
+    let currentDialogIndex = 0;
+    
+    // --- EVENT LISTENERS (Keyboard & Mobile) ---
+    window.addEventListener('keydown', e => { 
+        if(keys.hasOwnProperty(e.key)) keys[e.key] = true;
+        if(e.key === " " || e.key === "Enter") handleAction();
+    });
+    window.addEventListener('keyup', e => { 
+        if(keys.hasOwnProperty(e.key)) keys[e.key] = false; 
+    });
+
+    // Mobile D-Pad Events (Touch)
+    function setupTouch(id, key) {
+        const btn = document.getElementById(id);
+        btn.addEventListener('touchstart', (e) => { e.preventDefault(); keys[key] = true; });
+        btn.addEventListener('touchend', (e) => { e.preventDefault(); keys[key] = false; });
+        btn.addEventListener('mousedown', (e) => { keys[key] = true; });
+        btn.addEventListener('mouseup', (e) => { keys[key] = false; });
+        btn.addEventListener('mouseleave', (e) => { keys[key] = false; });
+    }
+    setupTouch('btn-up', 'w'); setupTouch('btn-down', 's');
+    setupTouch('btn-left', 'a'); setupTouch('btn-right', 'd');
+    
+    const actionBtn = document.getElementById('action-btn');
+    actionBtn.addEventListener('touchstart', (e) => { e.preventDefault(); handleAction(); });
+    actionBtn.addEventListener('mousedown', (e) => { handleAction(); });
+
+    // --- GAME LOGIC ---
+    function checkCollision(x, y, w, h) {
+        for (let obj of objects) {
+            if (x < obj.x + obj.w && x + w > obj.x &&
+                y < obj.y + obj.h && y + h > obj.y) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function getNearbyInteractable() {
+        const range = 60; // Interaction range
+        const px = player.x + player.width/2;
+        const py = player.y + player.height/2;
+
+        for (let obj of objects) {
+            if(obj.type === 'wall' || obj.type === 'desk') continue; // Not interactable
+            
+            const ox = obj.x + obj.w/2;
+            const oy = obj.y + obj.h/2;
+            const dist = Math.hypot(px - ox, py - oy);
+            
+            if (dist < range) return obj;
+        }
+        return null;
+    }
+
+    function handleAction() {
+        // If dialog is active, action acts as "Next"
+        if (dialogOverlay.classList.contains('active')) {
+            nextDialog();
+            return;
+        }
+        // If quiz is active, do nothing
+        if (quizOverlay.classList.contains('active')) return;
+
+        const obj = getNearbyInteractable();
+        if (!obj) return;
+
+        interactWith(obj);
+    }
+
+    // Story Data
+    const dialogues = {
+        ustadz_0: [
+            "Assalamu'alaikum, santriku! Hari ini kita belajar dari manusia-manusia tangguh.",
+            "Pergi baca Kitab Fatimah (Buku Merah) di rak sebelah kiri!"
+        ],
+        fatimah_read: [
+            "📖 LAHIRNYA SAYYIDAH FATIMAH:\n\nFatimah lahir pada 20 Jumadil Tsani, 5 tahun sebelum Hijriah. Diberi nama 'Fatimah' yang berarti terputus dari api neraka. Gelar populernya adalah Az-Zahra.",
+            "📖 MASA KECIL:\n\nHidup pada masa dakwah yang penuh ujian dan boikot Quraisy di Makkah. Saat Khadijah wafat, ia menjadi pendukung utama ayahnya. Ia selalu merawat dan membela Nabi, sampai dijuluki 'Ummu Abiha' (Ibunya sang ayah).",
+            "📖 KEUTAMAAN FATIMAH:\n\n- Tidak pernah haid & nifas sangat sebentar.\n- Dinikahkan dengan Sayyidina Ali karena wahyu.\n- Dijamin menjadi sebaik-baik wanita ahli surga.",
+            "💎 TELADAN YANG DIAMBIL:\n\n1. Lembut dan santun.\n2. Sederhana dan pekerja keras.\n3. Pribadi yang kuat dan teguh.\n4. Tetap bersabar saat ditimpa cobaan."
+        ],
+        ustadz_post_fatimah: [
+            "Bagus! Kamu sudah tahu kisah agung Fatimah Az-Zahra.",
+            "Sekarang, baca Kitab Uwais (Buku Biru) di rak sebelah kanan!"
+        ],
+        uwais_read: [
+            "📖 PEMUDA ISTIMEWA:\n\nUwais Al-Qarni adalah pemuda fakir di Yaman berpenyakit kulit sopak. Namun ia sangat saleh dan berbakti pada ibunya yang tua dan lumpuh.",
+            "📖 PERJUANGAN (BIRRUL WALIDAIN):\n\nIbunya ingin haji. Uwais pun berlatih menggendong anak lembu setiap hari selama 8 bulan! Setelah kuat, ia menggendong ibunya berjalan kaki dari Yaman ke Makkah.",
+            "📖 KE MADINAH:\n\nIa mencari Nabi ke Madinah tapi Nabi sedang perang. Demi taat pesan ibu agar segera pulang, ia rela kembali tanpa bertemu Nabi. Rasulullah memujinya dan menyebutnya 'Penghuni Langit'.",
+            "💎 WAFAT & TELADAN:\n\nSaat wafat, jenazahnya diperebutkan ribuan orang tak dikenal untuk diurus (para malaikat).\nTeladannya: Bakti pada ibu, zuhud, dan ikhlas menyembunyikan amalnya."
+        ],
+        ustadz_post_uwais: [
+            "Masya Allah, luar biasa bukan? Kisah Uwais mengajarkan kita tentang bakti tanpa batas.",
+            "Sekarang, mari kita mulai UJIAN AKHIR. Siap-siap ya!"
+        ],
+        game_end: [
+            "MasyaAllah, kamu lulus dengan gemilang!",
+            "Kamu santri yang hebat! Terapkan teladan Fatimah dan Uwais di kehidupanmu ya. (TAMAT)"
+        ]
+    };
+
+    let currentQuizIndex = 0;
+    const finalQuizzes = [
+        { q: "Apa arti nama 'Fatimah'?", opts: ["Terputus dari api neraka", "Cahaya yang gemilang"], ans: 0 },
+        { q: "Kapan Sayyidah Fatimah lahir?", opts: ["20 Jumadil Tsani, 5 tahun sebelum Hijriah", "1 Ramadhan, saat Hijriah ke Madinah"], ans: 0 },
+        { q: "Karena pengabdiannya merawat dan membela Rasulullah saw. di masa sulit, Fatimah dijuluki...", opts: ["Zainab", "Ummu Abiha"], ans: 1 },
+        { q: "Salah satu keutamaan khusus Sayyidah Fatimah dibandingkan wanita lain adalah...", opts: ["Mendapat mahkota dari malaikat", "Tidak pernah haid & nifasnya sangat sebentar"], ans: 1 },
+        { q: "Teladan apa dari Sayyidah Fatimah yang sangat cocok diterapkan oleh santri?", opts: ["Suka mencari validasi", "Sederhana, qana'ah, dan pekerja keras"], ans: 1 },
+        { q: "Apa profesi Uwais Al-Qarni di Yaman yang membuatnya sering tidak dihiraukan orang (invisible)?", opts: ["Penggembala domba/unta", "Saudagar kain yang kaya"], ans: 0 },
+        { q: "Bagaimana cara Uwais berlatih fisik demi bisa menggendong ibunya jalan kaki pergi Haji?", opts: ["Menggendong anak lembu tiap hari selama 8 bulan", "Berlari melintasi padang pasir tiap malam"], ans: 0 },
+        { q: "Mengapa Uwais memilih langsung pulang ke Yaman dan batal menunggu Rasulullah saw. di Madinah?", opts: ["Karena takut ikut perang", "Taat pada batas waktu yang dipesankan ibunya"], ans: 1 },
+        { q: "Meskipun belum pernah bertemu secara fisik, Rasulullah saw. sangat memuji Uwais dan menyebutnya sebagai...", opts: ["Penghuni Langit", "Pahlawan Yaman"], ans: 0 },
+        { q: "Keajaiban apa yang terjadi saat wafatnya Uwais Al-Qarni?", opts: ["Ribuan orang tak dikenal berebut mengurus jenazahnya", "Makamnya mengeluarkan bau parfum mahal"], ans: 0 }
+    ];
+
+    function askNextQuiz() {
+        if (currentQuizIndex >= finalQuizzes.length) {
+            gameState = 5;
+            startDialog("Ustadz", dialogues.game_end, () => {
+                updateObjective("🎉 MISI SELESAI! Alhamdulillah.");
+            });
+            return;
+        }
+
+        const quiz = finalQuizzes[currentQuizIndex];
+        showQuiz(`Pertanyaan ${currentQuizIndex + 1}/${finalQuizzes.length}:\n${quiz.q}`, quiz.opts, quiz.ans, () => {
+            currentQuizIndex++;
+            setTimeout(askNextQuiz, 500); 
+        });
+    }
+
+    function interactWith(obj) {
+        if (obj.type === 'npc') {
+            if (gameState === 0) {
+                startDialog("Ustadz", dialogues.ustadz_0, () => {
+                    gameState = 1;
+                    updateObjective("Baca Kitab Fatimah 📕 (Kiri)");
+                });
+            } else if (gameState === 2) {
+                startDialog("Ustadz", dialogues.ustadz_post_fatimah, () => {
+                    gameState = 3;
+                    updateObjective("Baca Kitab Uwais 📘 (Kanan)");
+                });
+            } else if (gameState === 4) {
+                startDialog("Ustadz", dialogues.ustadz_post_uwais, () => {
+                    currentQuizIndex = 0;
+                    askNextQuiz();
+                });
+            } else if (gameState === 5) {
+                startDialog("Ustadz", ["Kamu sudah menamatkan game ini! Belajarlah dengan rajin ya!"], null);
+            } else {
+                startDialog("Ustadz", ["Kerjakan dulu misimu di objective board, Santri!"], null);
+            }
+        } 
+        else if (obj.type === 'kitab_fatimah') {
+            if (gameState === 1) {
+                startDialog("Kitab Fatimah", dialogues.fatimah_read, () => {
+                    gameState = 2;
+                    updateObjective("Lapor ke Ustadz");
+                });
+            } else if (gameState > 1) {
+                startDialog("Sistem", ["Kamu sudah membaca kitab ini."], null);
+            } else {
+                startDialog("Sistem", ["Temui Ustadz terlebih dahulu."], null);
+            }
+        }
+        else if (obj.type === 'kitab_uwais') {
+            if (gameState === 3) {
+                startDialog("Kitab Uwais", dialogues.uwais_read, () => {
+                    gameState = 4;
+                    updateObjective("Ujian Akhir dengan Ustadz");
+                });
+            } else if (gameState > 3) {
+                startDialog("Sistem", ["Kamu sudah membaca kitab ini."], null);
+            } else {
+                startDialog("Sistem", ["Selesaikan instruksi Ustadz sebelumnya."], null);
+            }
+        }
+    }
+
+    // --- DIALOG SYSTEM ---
+    let onDialogComplete = null;
+    let isTyping = false;
+    let typingInterval = null;
+
+    function startDialog(speaker, pages, callback) {
+        isPaused = true;
+        dialogSpeaker.innerText = speaker;
+        currentDialogPages = pages;
+        currentDialogIndex = 0;
+        onDialogComplete = callback;
+        
+        dialogOverlay.classList.add('active');
+        document.getElementById('dialog-next-btn').innerText = "⏩ Lewati";
+        
+        typeCurrentPage();
+    }
+
+    function typeCurrentPage() {
+        const text = currentDialogPages[currentDialogIndex];
+        const element = dialogText;
+        clearInterval(typingInterval);
+        element.innerText = '';
+        let i = 0;
+        isTyping = true;
+        
+        typingInterval = setInterval(() => {
+            element.innerText += text.charAt(i);
+            i++;
+            if (i >= text.length) {
+                finishTyping();
+            }
+        }, 20); // Typing speed
+    }
+
+    function finishTyping() {
+        clearInterval(typingInterval);
+        dialogText.innerText = currentDialogPages[currentDialogIndex];
+        isTyping = false;
+        document.getElementById('dialog-next-btn').innerText = 
+            currentDialogIndex < currentDialogPages.length - 1 ? "Lanjut ⏭️" : "Selesai ✅";
+    }
+
+    function nextDialog() {
+        if (isTyping) {
+            finishTyping(); // Skip typing effect
+            return;
+        }
+
+        currentDialogIndex++;
+        if (currentDialogIndex < currentDialogPages.length) {
+            document.getElementById('dialog-next-btn').innerText = "⏩ Lewati";
+            typeCurrentPage();
+        } else {
+            // End Dialog
+            dialogOverlay.classList.remove('active');
+            isPaused = false;
+            if (onDialogComplete) onDialogComplete();
+        }
+    }
+
+    // --- QUIZ SYSTEM ---
+    function showQuiz(question, options, correctAnswerIndex, onSuccess) {
+        isPaused = true;
+        quizOverlay.classList.add('active');
+        document.getElementById('quiz-question').innerText = question;
+        document.getElementById('quiz-feedback').classList.add('hidden');
+        
+        const optsContainer = document.getElementById('quiz-options');
+        optsContainer.innerHTML = ''; // clear
+
+        options.forEach((opt, index) => {
+            const btn = document.createElement('button');
+            btn.className = "w-full bg-indigo-50 hover:bg-indigo-100 border-2 border-indigo-200 text-indigo-700 font-semibold py-3 px-4 rounded-xl transition duration-200 text-left";
+            btn.innerText = String.fromCharCode(65 + index) + ". " + opt;
+            btn.onclick = () => {
+                if (index === correctAnswerIndex) {
+                    // Correct
+                    quizOverlay.classList.remove('active');
+                    isPaused = false;
+                    if (onSuccess) onSuccess();
+                } else {
+                    // Wrong
+                    document.getElementById('quiz-feedback').classList.remove('hidden');
+                    btn.classList.replace('bg-indigo-50', 'bg-red-100');
+                    btn.classList.replace('border-indigo-200', 'border-red-300');
+                    btn.classList.replace('text-indigo-700', 'text-red-700');
+                    setTimeout(() => {
+                        btn.classList.replace('bg-red-100', 'bg-indigo-50');
+                        btn.classList.replace('border-red-300', 'border-indigo-200');
+                        btn.classList.replace('text-red-700', 'text-indigo-700');
+                    }, 1000);
+                }
+            };
+            optsContainer.appendChild(btn);
+        });
+    }
+
+    function updateObjective(text) {
+        objectiveBox.innerText = `🎯 Misi: ${text}`;
+    }
+
+    // --- RENDER LOOP ---
+    function drawGridFloor() {
+        ctx.fillStyle = "#fce7f3";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        
+        // Draw some floor pattern (tiles)
+        ctx.strokeStyle = "rgba(251, 207, 232, 0.5)"; // darker pinkish
+        ctx.lineWidth = 1;
+        for(let i=0; i<=canvas.width; i+=40) {
+            ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height); ctx.stroke();
+        }
+        for(let j=0; j<=canvas.height; j+=40) {
+            ctx.beginPath(); ctx.moveTo(0, j); ctx.lineTo(canvas.width, j); ctx.stroke();
+        }
+    }
+
+    function drawObjects() {
+        ctx.font = "40px Arial";
+        ctx.textBaseline = "top";
+        for (let obj of objects) {
+            if (obj.renderStr) {
+                // Specialized drawing for long walls
+                ctx.fillText(obj.renderStr, obj.x, obj.y);
+            } else if (obj.isVertical) {
+                for(let i=0; i<obj.h/40; i++){
+                    ctx.fillText(obj.emoji, obj.x, obj.y + (i*40));
+                }
+            } else {
+                ctx.fillText(obj.emoji, obj.x, obj.y);
+                
+                // Draw name tag for NPC
+                if(obj.name) {
+                    ctx.font = "14px Poppins";
+                    ctx.fillStyle = "rgba(255,255,255,0.8)";
+                    const textWidth = ctx.measureText(obj.name).width;
+                    ctx.fillRect(obj.x + 20 - textWidth/2 - 4, obj.y - 20, textWidth + 8, 20);
+                    ctx.fillStyle = "black";
+                    ctx.fillText(obj.name, obj.x + 20 - textWidth/2, obj.y - 18);
+                    ctx.font = "40px Arial"; // reset
+                }
+            }
+        }
+
+        // Draw Interaction Prompt if near object and not paused
+        if (!isPaused) {
+            const nearObj = getNearbyInteractable();
+            if (nearObj) {
+                ctx.font = "16px Poppins";
+                ctx.fillStyle = "#4f46e5"; // Indigo
+                ctx.beginPath();
+                ctx.roundRect(player.x - 10, player.y - 30, 65, 25, 5);
+                ctx.fill();
+                ctx.fillStyle = "white";
+                ctx.fillText("ACTION!", player.x - 5, player.y - 25);
+            }
+        }
+    }
+
+    function gameLoop() {
+        player.update();
+        
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        drawGridFloor();
+        drawObjects();
+        player.draw();
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    // Start Game
+    window.onload = () => {
+        gameLoop();
+    };
+
+</script>
+</body>
+</html>
